@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import type { Session } from '@supabase/supabase-js'
 import { ExistingImageEditor, PendingImageEditor } from '../components/ImageEditor'
 import { defaultImageMeta, normalizeImages } from '../lib/journal'
-import { supabase, type ExperienceRole, type JournalImage, type JournalPost } from '../lib/supabase'
+import { supabase, type ContactMessage, type ExperienceRole, type JournalImage, type JournalPost } from '../lib/supabase'
 import { uploadJournalImage } from '../lib/upload'
 
 const inputClass =
@@ -13,7 +13,7 @@ type Pending = { id: string; file: File; meta: Omit<JournalImage, 'url'> }
 export default function Admin() {
   const [session, setSession] = useState<Session | null>(null)
   const [loading, setLoading] = useState(true)
-  const [tab, setTab] = useState<'journal' | 'experience'>('journal')
+  const [tab, setTab] = useState<'journal' | 'experience' | 'messages'>('journal')
   const [msg, setMsg] = useState('')
   const [err, setErr] = useState('')
 
@@ -35,7 +35,7 @@ export default function Admin() {
         <button type="button" onClick={() => supabase!.auth.signOut()} className="mono text-sm text-[var(--muted)] hover:text-[var(--cream)]">log out</button>
       </div>
       <div className="mono mb-6 flex gap-2">
-        {(['journal', 'experience'] as const).map((t) => (
+        {(['journal', 'experience', 'messages'] as const).map((t) => (
           <button key={t} type="button" onClick={() => { setTab(t); setMsg(''); setErr('') }}
             className={`rounded-full px-4 py-2 text-sm ${tab === t ? 'bg-[var(--red)] text-[var(--cream)]' : 'text-[var(--muted)] border border-[var(--border)]'}`}>{t}</button>
         ))}
@@ -44,8 +44,10 @@ export default function Admin() {
       {err && <p className="mono mb-4 text-sm text-[var(--red)]">{err}</p>}
       {tab === 'journal' ? (
         <JournalManager onSuccess={(m) => setMsg(m)} onError={setErr} />
-      ) : (
+      ) : tab === 'experience' ? (
         <ExperienceForm onSuccess={() => setMsg('entry saved!')} onError={setErr} />
+      ) : (
+        <MessagesInbox onError={setErr} />
       )}
     </div>
   )
@@ -206,6 +208,35 @@ function JournalForm({ editPost, onCancel, onSaved, onError }: {
         )}
       </div>
     </form>
+  )
+}
+
+function MessagesInbox({ onError }: { onError: (s: string) => void }) {
+  const [items, setItems] = useState<ContactMessage[]>([])
+
+  useEffect(() => {
+    supabase!.from('contact_messages').select('*').order('created_at', { ascending: false })
+      .then(({ data, error }) => { if (error) onError(error.message); else setItems(data ?? []) })
+  }, [onError])
+
+  if (!items.length) return <p className="mono text-sm text-[var(--muted)]">no messages yet.</p>
+
+  return (
+    <ul className="space-y-4">
+      {items.map((m) => (
+        <li key={m.id} className="rounded-2xl bg-[var(--panel)] p-4 text-[var(--panel-text)]">
+          <div className="mono mb-2 flex items-start justify-between gap-2 text-xs text-[var(--muted)]">
+            <span>{new Date(m.created_at).toLocaleString().toLowerCase()}</span>
+            <button type="button" onClick={async () => {
+              await supabase!.from('contact_messages').delete().eq('id', m.id)
+              setItems((x) => x.filter((q) => q.id !== m.id))
+            }} className="text-[var(--red)] hover:underline">delete</button>
+          </div>
+          <p className="mono text-sm"><span className="text-[var(--red)]">{m.name}</span> · {m.email}</p>
+          <p className="mt-2 text-sm leading-relaxed">{m.message}</p>
+        </li>
+      ))}
+    </ul>
   )
 }
 

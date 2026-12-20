@@ -25,6 +25,14 @@ export type JournalPost = {
   created_at: string
 }
 
+export type ContactMessage = {
+  id: string
+  name: string
+  email: string
+  message: string
+  created_at: string
+}
+
 export type ExperienceRole = {
   id: string
   title: string
